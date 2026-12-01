@@ -84,7 +84,7 @@ static int tracer_loop(pid_t child)
 			if (regs.orig_rax < sizeof(syscalls_64) / sizeof(syscalls_64[0]))
 				printf("%s(", syscalls_64[regs.orig_rax].name);
 			else
-				printf("sys_%llu(", (unsigned long long)regs.orig_rax);
+				printf("sys_%lu(", (unsigned long)regs.orig_rax);
 			print_params(&regs);
 			fflush(stdout);
 			first_syscall = 0;
