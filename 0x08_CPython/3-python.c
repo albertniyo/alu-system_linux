@@ -17,13 +17,13 @@ void print_python_list(PyObject *p)
 	PyObject *item;
 
 	setbuf(stdout, NULL);
+	printf("[*] Python list info\n");
 	if (!PyList_Check(p))
 	{
 		printf("  [ERROR] Invalid List Object\n");
 		return;
 	}
 	size = ((PyVarObject *)p)->ob_size;
-	printf("[*] Python list info\n");
 	printf("[*] Size of the Python List = %ld\n", (long)size);
 	printf("[*] Allocated = %ld\n", (long)list->allocated);
 	for (i = 0; i < size; i++)
@@ -70,9 +70,9 @@ void print_python_bytes(PyObject *p)
  */
 void print_python_float(PyObject *p)
 {
-	char buf[64];
 	double value;
-	int prec, exp;
+	char *str;
+	PyGILState_STATE state;
 
 	setbuf(stdout, NULL);
 	printf("[.] float object info\n");
@@ -82,24 +82,9 @@ void print_python_float(PyObject *p)
 		return;
 	}
 	value = ((PyFloatObject *)p)->ob_fval;
-	if (value != value || value - value != 0)
-	{
-		printf("  value: %s\n", value != value ? "nan" :
-		       (value > 0 ? "inf" : "-inf"));
-		return;
-	}
-	for (prec = 1; prec < 17; prec++)
-	{
-		snprintf(buf, sizeof(buf), "%.*e", prec - 1, value);
-		if (strtod(buf, NULL) == value)
-			break;
-	}
-	snprintf(buf, sizeof(buf), "%.*e", prec - 1, value);
-	exp = atoi(strchr(buf, 'e') + 1);
-	if (exp < -4 || exp >= 16)
-		printf("  value: %s\n", buf);
-	else if (prec - 1 - exp > 0)
-		printf("  value: %.*f\n", prec - 1 - exp, value);
-	else
-		printf("  value: %.0f.0\n", value);
+	state = PyGILState_Ensure();
+	str = PyOS_double_to_string(value, 'g', 16, Py_DTSF_ADD_DOT_0, NULL);
+	printf("  value: %s\n", str);
+	PyMem_Free(str);
+	PyGILState_Release(state);
 }
