@@ -1,72 +1,29 @@
 #include "hobjdump.h"
 
 /**
- * print_hex_row - helper to dump a raw line of content bytes
- * @sect: starting pointer position of section
- * @addr: mem address translation
- * @i: curr absolute loop row offset position
- * @sz: max tracking section boundaries size
- * @is_64: architecture bit width indicator
- * @swap: endian byte swapping necessity flag
+ * should_dump - whether a section is shown by objdump -s
+ * @name: section name
+ * @type: sh_type
+ * @flags: sh_flags
+ * @size: sh_size
+ * Return: 1 if section contents should be dumped
  */
-void print_hex_row(unsigned char *sect, uint64_t addr, uint64_t i,
-		   uint64_t sz, int is_64, int swap)
+int should_dump(const char *name, uint32_t type, uint64_t flags, uint64_t size)
 {
-	uint64_t j;
-
-	if (is_64)
-		printf(" %016lx ", (unsigned long)(addr + i));
-	else if (swap)
-		printf(" %08lx ", (unsigned long)(addr + i));
-	else
-		printf(" %07lx ", (unsigned long)(addr + i));
-	for (j = 0; j < 16; j++)
-	{
-		if (i + j < sz)
-			printf("%02x", sect[i + j]);
-		else
-			printf("  ");
-		if ((j + 1) % 4 == 0)
-			printf(" ");
-	}
-	printf(" ");
-	for (j = 0; j < 16; j++)
-	{
-		if (i + j < sz)
-		{
-			unsigned char c = sect[i + j];
-
-			printf("%c", (c >= 32 && c <= 126) ? c : '.');
-		}
-		else
-			printf(" ");
-	}
-	printf("\n");
+	if (!name || *name == '\0' || size == 0 || type == SHT_NOBITS)
+		return (0);
+	if (type == SHT_SYMTAB)
+		return (0);
+	if (type == SHT_STRTAB && !(flags & SHF_ALLOC))
+		return (0);
+	if ((type == SHT_REL || type == SHT_RELA) && !(flags & SHF_ALLOC))
+		return (0);
+	return (1);
 }
 
 /**
- * dump_section - wrapper to output header context before content
- * @name: section tracking name string
- * @sect: raw payload source byte context address pointers
- * @addr: translated file entry address boundaries
- * @sz: tot active footprint data widths metric count sizing limits
- * @st: curr architecture structure metadata tracker layout
- */
-void dump_section(const char *name, void *sect, uint64_t addr,
-		  uint64_t sz, elf_s_t *st)
-{
-	uint64_t i;
-
-	printf("Contents of section %s:\n", name);
-	for (i = 0; i < sz; i += 16)
-	{
-		print_hex_row(sect, addr, i, sz, st->is_64, st->swap);
-	}
-}
-
-/**
- * print_sections_64 - loop through sections for 64-bit ELF binaries
- * @st: curr architecture structure metadata tracking wrapper layout
+ * print_sections_64 - dump dumpable sections from a 64-bit ELF
+ * @st: mapped ELF state
  */
 static void print_sections_64(elf_s_t *st)
 {
@@ -88,17 +45,17 @@ static void print_sections_64(elf_s_t *st)
 		uint64_t addr = s8(sh[i].sh_addr, st->swap);
 
 		name = shstr + s4(sh[i].sh_name, st->swap);
-		if (type == SHT_NOBITS || !(flags & SHF_ALLOC) ||
-		    size == 0 || *name == '\0')
+		if (!should_dump(name, type, flags, size))
 			continue;
-		dump_section(name, (char *)st->map + offset,
-			     addr, size, st);
+		if (offset + size > st->size)
+			continue;
+		dump_section(name, (char *)st->map + offset, addr, size);
 	}
 }
 
 /**
- * print_sections_32 - loop through sections for 32-bit ELF binaries
- * @st: curr architecture structure metadata tracking wrapper layout
+ * print_sections_32 - dump dumpable sections from a 32-bit ELF
+ * @st: mapped ELF state
  */
 static void print_sections_32(elf_s_t *st)
 {
@@ -120,17 +77,17 @@ static void print_sections_32(elf_s_t *st)
 		uint32_t addr = s4(sh[i].sh_addr, st->swap);
 
 		name = shstr + s4(sh[i].sh_name, st->swap);
-		if (type == SHT_NOBITS || !(flags & SHF_ALLOC) ||
-		    size == 0 || *name == '\0')
+		if (!should_dump(name, type, flags, size))
 			continue;
-		dump_section(name, (char *)st->map + offset,
-			     addr, size, st);
+		if ((uint64_t)offset + size > st->size)
+			continue;
+		dump_section(name, (char *)st->map + offset, addr, size);
 	}
 }
 
 /**
- * print_sections - loop through sections extracting allocatable frames
- * @st: curr architecture structure metadata tracking wrapper layout
+ * print_sections - dump section contents like objdump -s
+ * @st: mapped ELF state
  */
 void print_sections(elf_s_t *st)
 {
