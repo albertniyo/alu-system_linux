@@ -1,0 +1,2 @@
+# strace
+Exploring strace tool
