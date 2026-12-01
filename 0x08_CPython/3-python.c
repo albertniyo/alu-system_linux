@@ -83,8 +83,12 @@ void print_python_float(PyObject *p)
 	}
 	value = ((PyFloatObject *)p)->ob_fval;
 	state = PyGILState_Ensure();
-	str = PyOS_double_to_string(value, 'g', 16, Py_DTSF_ADD_DOT_0, NULL);
-	printf("  value: %s\n", str);
+	str = PyOS_double_to_string(value, 'g', 16, 0, NULL);
+	if (strchr(str, '.') == NULL && strchr(str, 'e') == NULL &&
+	    strchr(str, 'E') == NULL)
+		printf("  value: %s.0\n", str);
+	else
+		printf("  value: %s\n", str);
 	PyMem_Free(str);
 	PyGILState_Release(state);
 }
